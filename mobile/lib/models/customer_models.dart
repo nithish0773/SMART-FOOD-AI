@@ -96,8 +96,17 @@ class ScanHistoryItem {
   final String? productId;
   final String? familyProfileId;
   final String? productName;
+  final String? barcode;
+  final String scanType;
+  final String sourceType;
+  final String? ocrEngineUsed;
+  final int? novaClass;
+  final String? nutritionGrade;
+  final List<String> allergens;
+  final List<String> additives;
   final String? verdict;
   final String? explanation;
+  final List<String> mainConcerns;
   final String createdAt;
 
   const ScanHistoryItem({
@@ -105,8 +114,17 @@ class ScanHistoryItem {
     this.productId,
     this.familyProfileId,
     this.productName,
+    this.barcode,
+    this.scanType = 'catalog',
+    this.sourceType = 'catalog',
+    this.ocrEngineUsed,
+    this.novaClass,
+    this.nutritionGrade,
+    this.allergens = const [],
+    this.additives = const [],
     this.verdict,
     this.explanation,
+    this.mainConcerns = const [],
     required this.createdAt,
   });
 
@@ -116,8 +134,92 @@ class ScanHistoryItem {
       productId: json['product_id']?.toString(),
       familyProfileId: json['family_profile_id']?.toString(),
       productName: json['product_name']?.toString(),
+      barcode: json['barcode']?.toString(),
+      scanType: (json['scan_type'] ?? 'catalog').toString(),
+      sourceType: (json['source_type'] ?? json['scan_type'] ?? 'catalog').toString(),
+      ocrEngineUsed: json['ocr_engine_used']?.toString(),
+      novaClass: json['nova_class'] is num ? (json['nova_class'] as num).toInt() : null,
+      nutritionGrade: json['nutrition_grade']?.toString(),
+      allergens: _strList(json['allergens']),
+      additives: _strList(json['additives']),
       verdict: json['verdict']?.toString(),
       explanation: json['explanation']?.toString(),
+      mainConcerns: _strList(json['main_concerns']),
+      createdAt: (json['created_at'] ?? '').toString(),
+    );
+  }
+}
+
+class ScanInsightsModel {
+  final int totalScans;
+  final int suitableCount;
+  final int cautionCount;
+  final int verifyCount;
+  final int avoidCount;
+  final int weeklyScans;
+  final int monthlyScans;
+  final List<Map<String, dynamic>> topFlaggedAdditives;
+  final List<Map<String, dynamic>> topAllergens;
+
+  const ScanInsightsModel({
+    required this.totalScans,
+    required this.suitableCount,
+    required this.cautionCount,
+    required this.verifyCount,
+    required this.avoidCount,
+    required this.weeklyScans,
+    required this.monthlyScans,
+    required this.topFlaggedAdditives,
+    required this.topAllergens,
+  });
+
+  factory ScanInsightsModel.fromJson(Map<String, dynamic> json) {
+    return ScanInsightsModel(
+      totalScans: (json['total_scans'] as num?)?.toInt() ?? 0,
+      suitableCount: (json['suitable_count'] as num?)?.toInt() ?? 0,
+      cautionCount: (json['caution_count'] as num?)?.toInt() ?? 0,
+      verifyCount: (json['verify_count'] as num?)?.toInt() ?? 0,
+      avoidCount: (json['avoid_count'] as num?)?.toInt() ?? 0,
+      weeklyScans: (json['weekly_scans'] as num?)?.toInt() ?? 0,
+      monthlyScans: (json['monthly_scans'] as num?)?.toInt() ?? 0,
+      topFlaggedAdditives: (json['top_flagged_additives'] as List?)
+              ?.whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList() ??
+          const [],
+      topAllergens: (json['top_allergens'] as List?)
+              ?.whereType<Map>()
+              .map((e) => e.cast<String, dynamic>())
+              .toList() ??
+          const [],
+    );
+  }
+}
+
+class NotificationItemModel {
+  final String id;
+  final String title;
+  final String body;
+  final String category;
+  final bool isRead;
+  final String createdAt;
+
+  const NotificationItemModel({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.category,
+    required this.isRead,
+    required this.createdAt,
+  });
+
+  factory NotificationItemModel.fromJson(Map<String, dynamic> json) {
+    return NotificationItemModel(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      body: (json['body'] ?? '').toString(),
+      category: (json['category'] ?? 'general').toString(),
+      isRead: json['is_read'] == true,
       createdAt: (json['created_at'] ?? '').toString(),
     );
   }

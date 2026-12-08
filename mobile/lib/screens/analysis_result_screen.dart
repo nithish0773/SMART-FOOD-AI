@@ -3,17 +3,21 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/api_client.dart';
 import '../core/app_state.dart';
+import '../core/copilot_controller.dart';
 import '../models/food_models.dart';
 import '../services/customer_service.dart';
 import '../services/food_service.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/copilot_overlay.dart';
+import 'compare_alternatives_screens.dart';
 import 'complaint_form_screen.dart';
 
 class AnalysisResultScreen extends StatelessWidget {
   final FoodAnalysisViewData data;
   final AppState? appState;
+  final CopilotController? copilot;
 
-  const AnalysisResultScreen({super.key, required this.data, this.appState});
+  const AnalysisResultScreen({super.key, required this.data, this.appState, this.copilot});
 
   Color _statusColor(String status, ColorScheme scheme) {
     switch (status.toLowerCase()) {
@@ -73,7 +77,7 @@ class AnalysisResultScreen extends StatelessWidget {
     final isExpiryMissing = !isExpired && !isExpiryAmbiguous && data.labelMetadata?.expiryDate == null;
     final validNutrients = data.nutrients.where((n) => n.value != null).toList();
 
-    return Scaffold(
+    final scaffold = Scaffold(
       appBar: AppBar(title: const Text('Food Analysis Result')),
       body: ListView(
         padding: const EdgeInsets.all(16),
@@ -512,11 +516,15 @@ class AnalysisResultScreen extends StatelessWidget {
 
           if (appState != null) ...[
             const SizedBox(height: 12),
-            _ResultActionsCard(data: data, appState: appState!),
+            _ResultActionsCard(data: data, appState: appState!, copilot: copilot),
           ],
+          const SizedBox(height: 80),
         ],
       ),
     );
+
+    if (copilot == null) return scaffold;
+    return CopilotOverlay(controller: copilot!, fabBottomOffset: 20, child: scaffold);
   }
 }
 
@@ -590,8 +598,9 @@ class _BulletText extends StatelessWidget {
 class _ResultActionsCard extends StatefulWidget {
   final FoodAnalysisViewData data;
   final AppState appState;
+  final CopilotController? copilot;
 
-  const _ResultActionsCard({required this.data, required this.appState});
+  const _ResultActionsCard({required this.data, required this.appState, this.copilot});
 
   @override
   State<_ResultActionsCard> createState() => _ResultActionsCardState();
@@ -774,6 +783,54 @@ class _ResultActionsCardState extends State<_ResultActionsCard> {
                 icon: const Icon(Icons.edit_note),
                 label: const Text('Correct OCR Text'),
               ),
+              if (widget.copilot != null)
+                FilledButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () => widget.copilot!.open(
+                            withContext: CopilotContext(
+                              productName: widget.data.productName,
+                              productId: widget.data.productId,
+                              barcode: widget.data.barcode,
+                              scanId: widget.data.recommendation?.scanId,
+                              productPayload: widget.data.rawPayload,
+                            ),
+                          ),
+                  icon: const Icon(Icons.auto_awesome_rounded),
+                  label: const Text('Ask AI About Product'),
+                ),
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => CompareProductsScreen(
+                              appState: widget.appState,
+                              initialBarcodes: [
+                                if (widget.data.barcode != null && widget.data.barcode!.isNotEmpty) widget.data.barcode!,
+                              ],
+                            ),
+                          ),
+                        ),
+                icon: const Icon(Icons.compare_arrows_rounded),
+                label: const Text('Compare'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => AlternativesScreen(
+                              appState: widget.appState,
+                              productId: widget.data.productId,
+                              barcode: widget.data.barcode,
+                              productPayload: widget.data.rawPayload,
+                            ),
+                          ),
+                        ),
+                icon: const Icon(Icons.eco_outlined),
+                label: const Text('Alternatives'),
+              ),
             ],
           ),
         ],
@@ -901,7 +958,9 @@ class _ResultActionsCardState extends State<_ResultActionsCard> {
       );
       if (!mounted) return;
       await Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => AnalysisResultScreen(data: updated, appState: widget.appState)),
+        MaterialPageRoute(
+          builder: (_) => AnalysisResultScreen(data: updated, appState: widget.appState, copilot: widget.copilot),
+        ),
       );
     } on ApiException catch (e) {
       if (mounted) {

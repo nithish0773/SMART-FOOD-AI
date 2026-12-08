@@ -6,21 +6,25 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../core/api_client.dart';
 import '../core/app_state.dart';
+import '../core/copilot_controller.dart';
 import '../models/food_models.dart';
 import '../services/food_service.dart';
 import '../widgets/common_widgets.dart';
 import 'analysis_result_screen.dart';
+import 'wellness_screens.dart';
 
 enum ScanMode { image, barcode, manual, search }
 
 class ScanHubScreen extends StatefulWidget {
   final AppState appState;
+  final CopilotController? copilot;
   final ScanMode initialMode;
   final ImageSource? autoPickSource;
 
   const ScanHubScreen({
     super.key,
     required this.appState,
+    this.copilot,
     this.initialMode = ScanMode.image,
     this.autoPickSource,
   });
@@ -118,7 +122,9 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       );
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState)),
+        MaterialPageRoute(
+          builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState, copilot: widget.copilot),
+        ),
       );
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -142,7 +148,9 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       final result = await _foodService.lookupBarcode(trimmed);
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState)),
+        MaterialPageRoute(
+          builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState, copilot: widget.copilot),
+        ),
       );
     } on ApiException catch (e) {
       if (mounted) {
@@ -187,7 +195,9 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       }
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState)),
+        MaterialPageRoute(
+          builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState, copilot: widget.copilot),
+        ),
       );
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -226,7 +236,9 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
       final result = await _foodService.evaluateCatalogItem(item);
       if (!mounted) return;
       await Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState)),
+        MaterialPageRoute(
+          builder: (_) => AnalysisResultScreen(data: result, appState: widget.appState, copilot: widget.copilot),
+        ),
       );
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -275,6 +287,44 @@ class _ScanHubScreenState extends State<ScanHubScreen> {
         if (_mode == ScanMode.barcode) _buildBarcodeSection(),
         if (_mode == ScanMode.manual) _buildManualSection(),
         if (_mode == ScanMode.search) _buildSearchSection(),
+        const SizedBox(height: 14),
+        SmartFoodCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Specialized Wellness Scanners', style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => MedicineScannerScreen(appState: widget.appState)),
+                    ),
+                    icon: const Icon(Icons.medication_outlined, size: 18),
+                    label: const Text('Medicine Scanner'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => LabReportScreen(appState: widget.appState)),
+                    ),
+                    icon: const Icon(Icons.biotech_outlined, size: 18),
+                    label: const Text('Lab Report'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => MedicalDocumentScreen(appState: widget.appState)),
+                    ),
+                    icon: const Icon(Icons.description_outlined, size: 18),
+                    label: const Text('Medical Document'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 80),
       ],
     );
   }

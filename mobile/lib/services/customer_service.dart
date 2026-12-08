@@ -63,6 +63,10 @@ class CustomerService {
     return HealthProfileModel.fromJson(resp);
   }
 
+  Future<void> deleteHealthProfile() async {
+    await api.deleteJson('/customer/health-profile', authenticated: true);
+  }
+
   Future<List<FamilyProfileModel>> getFamilyProfiles() async {
     final resp = await api.getJson('/customer/family-profiles', authenticated: true);
     final list = resp['data'] as List? ?? const [];
@@ -135,6 +139,110 @@ class CustomerService {
   Future<ScanHistoryDetail> getHistoryDetail(String scanId) async {
     final resp = await api.getJson('/recommendations/history/$scanId', authenticated: true);
     return ScanHistoryDetail.fromJson(resp);
+  }
+
+  Future<void> deleteScanHistory(String scanId) async {
+    await api.deleteJson('/recommendations/history/$scanId', authenticated: true);
+  }
+
+  Future<ScanInsightsModel> getInsights() async {
+    final resp = await api.getJson('/recommendations/insights', authenticated: true);
+    return ScanInsightsModel.fromJson(resp);
+  }
+
+  // --- Notifications ---
+
+  Future<({List<NotificationItemModel> items, int unreadCount})> getNotifications() async {
+    final resp = await api.getJson('/notifications', authenticated: true);
+    final raw = resp['items'] as List? ?? const [];
+    return (
+      items: raw.whereType<Map>().map((e) => NotificationItemModel.fromJson(e.cast<String, dynamic>())).toList(),
+      unreadCount: (resp['unread_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Future<void> markNotificationRead(String id) async {
+    await api.patchJson('/notifications/$id/read', {}, authenticated: true);
+  }
+
+  // --- Compare & Alternatives ---
+
+  Future<Map<String, dynamic>> compareProducts({
+    List<String> productIds = const [],
+    List<String> barcodes = const [],
+    List<Map<String, dynamic>> inlineProducts = const [],
+  }) async {
+    return api.postJson(
+      '/recommendations/compare',
+      {
+        if (productIds.isNotEmpty) 'product_ids': productIds,
+        if (barcodes.isNotEmpty) 'barcodes': barcodes,
+        if (inlineProducts.isNotEmpty) 'inline_products': inlineProducts,
+      },
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> getPersonalizedAlternatives({
+    String? productId,
+    String? barcode,
+    Map<String, dynamic>? productPayload,
+  }) async {
+    return api.postJson(
+      '/recommendations/alternatives',
+      {
+        if (productId != null) 'product_id': productId,
+        if (barcode != null && barcode.isNotEmpty) 'barcode': barcode,
+        if (productPayload != null) 'product_payload': productPayload,
+        'limit': 6,
+        'include_live_off': true,
+      },
+      authenticated: true,
+    );
+  }
+
+  // --- Wellness (Medicine, Lab Report, Medical Document) ---
+
+  Future<Map<String, dynamic>> scanMedicinePackaging(String filePath) async {
+    return api.postMultipart(
+      '/wellness/medicine-scan',
+      fileField: 'file',
+      filePath: filePath,
+      authenticated: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> analyzeLabReport({
+    required bool consentGranted,
+    String? filePath,
+    String? manualText,
+  }) async {
+    if (filePath != null) {
+      return api.postMultipart(
+        '/wellness/lab-report',
+        fileField: 'file',
+        filePath: filePath,
+        fields: {
+          'consent_granted': consentGranted.toString(),
+          if (manualText != null && manualText.trim().isNotEmpty) 'manual_text': manualText.trim(),
+        },
+        authenticated: true,
+      );
+    }
+    throw const ApiException(400, 'Please select a lab report image to analyze.');
+  }
+
+  Future<Map<String, dynamic>> extractMedicalDocument({
+    required bool consentGranted,
+    required String filePath,
+  }) async {
+    return api.postMultipart(
+      '/wellness/medical-document',
+      fileField: 'file',
+      filePath: filePath,
+      fields: {'consent_granted': consentGranted.toString()},
+      authenticated: true,
+    );
   }
 
   // --- Saved Products ---

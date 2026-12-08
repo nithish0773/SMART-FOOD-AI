@@ -30,7 +30,7 @@ class ApiClient {
   }) : _http = httpClient ?? http.Client();
 
   Uri _uri(String path, [Map<String, String>? query]) {
-    final base = AppConfig.apiBaseUrl.replaceAll(RegExp(r'/$'), '');
+    final base = AppConfig.effectiveApiBaseUrl.replaceAll(RegExp(r'/$'), '');
     final normalized = path.startsWith('/') ? path : '/$path';
     return Uri.parse('$base$normalized').replace(queryParameters: query);
   }

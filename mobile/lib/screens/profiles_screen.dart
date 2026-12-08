@@ -8,8 +8,9 @@ import '../widgets/common_widgets.dart';
 
 class ProfilesScreen extends StatefulWidget {
   final AppState appState;
+  final bool embedded;
 
-  const ProfilesScreen({super.key, required this.appState});
+  const ProfilesScreen({super.key, required this.appState, this.embedded = false});
 
   @override
   State<ProfilesScreen> createState() => _ProfilesScreenState();
@@ -222,16 +223,37 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     }
   }
 
+  Future<void> _deleteHealthData() async {
+    setState(() => _saving = true);
+    try {
+      await _service.deleteHealthProfile();
+      _ageCtrl.clear();
+      _weightCtrl.clear();
+      _heightCtrl.clear();
+      _conditionsCtrl.clear();
+      _allergiesCtrl.clear();
+      _dietCtrl.clear();
+      _goalsCtrl.clear();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Stored health data deleted.')));
+      }
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final activeId = widget.appState.selectedFamilyProfileId;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Health & Family Profiles')),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(16),
+    final body = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : RefreshIndicator(
+            onRefresh: _loadAll,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: [
                 if (_error != null) ...[
                   SmartFoodCard(
@@ -354,6 +376,12 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                         icon: const Icon(Icons.save_outlined),
                         label: const Text('Save Health Profile'),
                       ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: _saving ? null : _deleteHealthData,
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Delete Stored Health Data'),
+                      ),
                     ],
                   ),
                 ),
@@ -411,6 +439,12 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                 ),
               ],
             ),
+          );
+
+    if (widget.embedded) return body;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Health & Family Profiles')),
+      body: body,
     );
   }
 }

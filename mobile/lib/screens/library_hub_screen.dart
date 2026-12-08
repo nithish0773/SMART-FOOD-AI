@@ -12,8 +12,13 @@ enum LibrarySection { saved, grocery, reports, complaints }
 
 class LibraryHubScreen extends StatefulWidget {
   final AppState appState;
+  final LibrarySection initialSection;
 
-  const LibraryHubScreen({super.key, required this.appState});
+  const LibraryHubScreen({
+    super.key,
+    required this.appState,
+    this.initialSection = LibrarySection.saved,
+  });
 
   @override
   State<LibraryHubScreen> createState() => _LibraryHubScreenState();
@@ -21,7 +26,7 @@ class LibraryHubScreen extends StatefulWidget {
 
 class _LibraryHubScreenState extends State<LibraryHubScreen> {
   late final CustomerService _service;
-  LibrarySection _section = LibrarySection.saved;
+  late LibrarySection _section;
   bool _loading = true;
   String? _error;
 
@@ -34,6 +39,7 @@ class _LibraryHubScreenState extends State<LibraryHubScreen> {
   void initState() {
     super.initState();
     _service = CustomerService(widget.appState.api);
+    _section = widget.initialSection;
     _loadCurrentSection();
   }
 
