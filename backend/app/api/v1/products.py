@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.db.session import get_db
 from app.ml.nutrition_parser import parse_nutrition_text
 from app.ocr.engine import run_hybrid_ocr
+from app.ocr.label_metadata import extract_label_metadata
 from app.schemas.products import (
     CorrectionCreateRequest,
     CorrectionResponse,
@@ -308,6 +309,13 @@ async def fuse_image_endpoint(
         "mean_confidence": ocr_res.mean_confidence,
         "raw_text": ocr_res.text,
     }
+    label_meta = extract_label_metadata(ocr_res.text)
+    fused["label_metadata"] = label_meta
+    if label_meta.get("is_expired") is True:
+        fused["warnings"].insert(
+            0,
+            f"EXPIRED PRODUCT WARNING: Expiry date ({label_meta.get('expiry_date')}) has passed.",
+        )
     fused["gemini_vision"] = {
         "used": vision_meta["used"],
         "status": vision_meta["status"],
