@@ -50,6 +50,8 @@ class AppState extends ChangeNotifier {
   bool _hasSeenOnboarding = false;
   ThemeMode _themeMode = ThemeMode.light;
   String _languageCode = 'en';
+  String? _selectedFamilyProfileId;
+  String? _selectedProfileLabel;
 
   AppState({TokenStore? tokenStore, http.Client? httpClient})
       : _tokenStore = tokenStore ?? SecureTokenStore() {
@@ -67,6 +69,14 @@ class AppState extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   String get languageCode => _languageCode;
   AppL10n get l10n => AppL10n(_languageCode);
+  String? get selectedFamilyProfileId => _selectedFamilyProfileId;
+  String get selectedProfileLabel => _selectedProfileLabel ?? 'My Health Profile';
+
+  void setSelectedProfile({String? familyProfileId, String? label}) {
+    _selectedFamilyProfileId = familyProfileId;
+    _selectedProfileLabel = label;
+    notifyListeners();
+  }
 
   Future<void> initialize() async {
     final prefs = await SharedPreferences.getInstance();

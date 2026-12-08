@@ -1,7 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
 import '../core/app_state.dart';
 import '../core/l10n.dart';
 import '../widgets/common_widgets.dart';
+import 'history_screen.dart';
+import 'library_hub_screen.dart';
+import 'profiles_screen.dart';
+import 'scan_hub_screen.dart';
 
 class MainShell extends StatefulWidget {
   final AppState appState;
@@ -20,7 +26,7 @@ class _MainShellState extends State<MainShell> {
     final user = widget.appState.user;
 
     final pages = [
-      // Tab 0: Home
+      // Tab 0: Home Dashboard
       ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -31,40 +37,115 @@ class _MainShellState extends State<MainShell> {
           const SizedBox(height: 4),
           Text(l10n.t('tagline'), style: Theme.of(context).textTheme.bodyMedium),
           const SizedBox(height: 16),
-          const VerdictBadge(verdict: 'BUY — CONDITIONAL CHOICE'),
-          const SizedBox(height: 16),
           SmartFoodCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
-                Text('Milestone 5A Core Ready', style: TextStyle(fontWeight: FontWeight.bold)),
-                SizedBox(height: 6),
-                Text(
-                  'Authentication, session persistence, Material 3 light/dark themes, and English/Kannada/Hindi localization are active. Barcode, OCR, recommendations, grocery estimates, PDF reports, and complaints connect in Milestones 5B–5E.',
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 24,
+                  backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                  child: Icon(Icons.eco, color: Theme.of(context).colorScheme.onPrimaryContainer),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Food Intelligence Hub',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text('Scan a label, barcode, or enter ingredients for personalized AI/ML screening.'),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
+          const SizedBox(height: 18),
+          Text(
+            'Quick Actions',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.35,
+            children: [
+              _QuickActionTile(
+                icon: Icons.camera_alt_outlined,
+                title: 'Scan Food Label',
+                subtitle: 'Camera OCR & ML',
+                onTap: () => _openScanFlow(
+                  context,
+                  title: 'Scan Food Label',
+                  mode: ScanMode.image,
+                  autoPick: ImageSource.camera,
+                ),
+              ),
+              _QuickActionTile(
+                icon: Icons.qr_code_scanner,
+                title: 'Scan Barcode',
+                subtitle: 'EAN / UPC lookup',
+                onTap: () => _openScanFlow(
+                  context,
+                  title: 'Scan Barcode',
+                  mode: ScanMode.barcode,
+                ),
+              ),
+              _QuickActionTile(
+                icon: Icons.photo_library_outlined,
+                title: 'Upload Image',
+                subtitle: 'Pick from gallery',
+                onTap: () => _openScanFlow(
+                  context,
+                  title: 'Upload Food Image',
+                  mode: ScanMode.image,
+                  autoPick: ImageSource.gallery,
+                ),
+              ),
+              _QuickActionTile(
+                icon: Icons.edit_note,
+                title: 'Manual Entry',
+                subtitle: 'Type ingredients',
+                onTap: () => _openScanFlow(
+                  context,
+                  title: 'Manual Food Entry',
+                  mode: ScanMode.manual,
+                ),
+              ),
+              _QuickActionTile(
+                icon: Icons.search,
+                title: 'Search Products',
+                subtitle: 'Catalog & OFF',
+                onTap: () => _openScanFlow(
+                  context,
+                  title: 'Search Products',
+                  mode: ScanMode.search,
+                ),
+              ),
+              _QuickActionTile(
+                icon: Icons.favorite_outline,
+                title: 'Health Profile',
+                subtitle: widget.appState.selectedProfileLabel,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => ProfilesScreen(appState: widget.appState)),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
       // Tab 1: History
-      const EmptyStateView(
-        icon: Icons.history,
-        title: 'Scan & Recommendation History',
-        subtitle: 'Your food label scans and verdicts will appear here (Milestone 5D).',
-      ),
+      HistoryScreen(appState: widget.appState),
       // Tab 2: Scan
-      const EmptyStateView(
-        icon: Icons.qr_code_scanner,
-        title: 'Barcode & Label Scanner',
-        subtitle: 'Camera barcode and OCR label scanning connect in Milestone 5B.',
-      ),
-      // Tab 3: Saved
-      const EmptyStateView(
-        icon: Icons.bookmark_border,
-        title: 'Saved Products & Reports',
-        subtitle: 'Favorites, grocery lists, and downloaded PDF reports appear here (Milestone 5D).',
-      ),
+      ScanHubScreen(appState: widget.appState),
+      // Tab 3: Saved / Library Hub (Saved Products, Grocery Lists, PDF Reports, Complaints)
+      LibraryHubScreen(appState: widget.appState),
       // Tab 4: Profile & Settings
       ListView(
         padding: const EdgeInsets.all(20),
@@ -84,6 +165,17 @@ class _MainShellState extends State<MainShell> {
           SmartFoodCard(
             child: Column(
               children: [
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.favorite_outline),
+                  title: const Text('Health & Family Profiles'),
+                  subtitle: Text('Active: ${widget.appState.selectedProfileLabel}'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => ProfilesScreen(appState: widget.appState)),
+                  ),
+                ),
+                const Divider(),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.t('darkMode')),
@@ -130,6 +222,65 @@ class _MainShellState extends State<MainShell> {
           NavigationDestination(icon: const Icon(Icons.bookmark_outline), selectedIcon: const Icon(Icons.bookmark), label: l10n.t('navSaved')),
           NavigationDestination(icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: l10n.t('navProfile')),
         ],
+      ),
+    );
+  }
+
+  void _openScanFlow(
+    BuildContext context, {
+    required String title,
+    required ScanMode mode,
+    ImageSource? autoPick,
+  }) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ScanFlowPage(
+          appState: widget.appState,
+          title: title,
+          initialMode: mode,
+          autoPickSource: autoPick,
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActionTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _QuickActionTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 26, color: scheme.primary),
+              const SizedBox(height: 8),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 2),
+              Text(subtitle, style: Theme.of(context).textTheme.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ],
+          ),
+        ),
       ),
     );
   }

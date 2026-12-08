@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 
 import 'config.dart';
 
@@ -59,6 +61,19 @@ class ApiClient {
     }, authenticated: authenticated);
   }
 
+  Future<Map<String, dynamic>> putJson(
+    String path,
+    Map<String, dynamic> body, {
+    bool authenticated = true,
+  }) async {
+    return _sendWithRetry(() async {
+      final headers = await _headers(authenticated: authenticated);
+      return _http
+          .put(_uri(path), headers: headers, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 15));
+    }, authenticated: authenticated);
+  }
+
   Future<Map<String, dynamic>> patchJson(
     String path,
     Map<String, dynamic> body, {
@@ -87,6 +102,116 @@ class ApiClient {
           )
           .timeout(const Duration(seconds: 15));
     }, authenticated: authenticated);
+  }
+
+  Future<Map<String, dynamic>> postMultipart(
+    String path, {
+    required String fileField,
+    required String filePath,
+    Map<String, String>? fields,
+    bool authenticated = false,
+  }) async {
+    final mediaType = await _detectImageMediaType(filePath);
+    return _sendWithRetry(() async {
+      final request = http.MultipartRequest('POST', _uri(path));
+      final headers = await _headers(authenticated: authenticated);
+      headers.remove('Content-Type');
+      request.headers.addAll(headers);
+      if (fields != null) {
+        request.fields.addAll(fields);
+      }
+      request.files.add(
+        await http.MultipartFile.fromPath(
+          fileField,
+          filePath,
+          contentType: mediaType,
+        ),
+      );
+      final streamed = await _http.send(request).timeout(const Duration(seconds: 30));
+      return http.Response.fromStream(streamed);
+    }, authenticated: authenticated);
+  }
+
+  Future<MediaType> _detectImageMediaType(String filePath) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      throw const ApiException(400, 'Selected image file could not be found.');
+    }
+    final header = <int>[];
+    await for (final chunk in file.openRead(0, 12)) {
+      header.addAll(chunk);
+      if (header.length >= 12) break;
+    }
+
+    if (header.length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF) {
+      return MediaType('image', 'jpeg');
+    }
+    if (header.length >= 8 &&
+        header[0] == 0x89 &&
+        header[1] == 0x50 &&
+        header[2] == 0x4E &&
+        header[3] == 0x47 &&
+        header[4] == 0x0D &&
+        header[5] == 0x0A &&
+        header[6] == 0x1A &&
+        header[7] == 0x0A) {
+      return MediaType('image', 'png');
+    }
+    if (header.length >= 12 &&
+        header[0] == 0x52 &&
+        header[1] == 0x49 &&
+        header[2] == 0x46 &&
+        header[3] == 0x46 &&
+        header[8] == 0x57 &&
+        header[9] == 0x45 &&
+        header[10] == 0x42 &&
+        header[11] == 0x50) {
+      return MediaType('image', 'webp');
+    }
+
+    final lower = filePath.toLowerCase();
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
+      return MediaType('image', 'jpeg');
+    }
+    if (lower.endsWith('.png')) {
+      return MediaType('image', 'png');
+    }
+    if (lower.endsWith('.webp')) {
+      return MediaType('image', 'webp');
+    }
+
+    throw const ApiException(400, 'Unsupported image format. Only JPEG, PNG, and WEBP images are allowed.');
+  }
+
+  Future<Uint8List> getBytes(
+    String path, {
+    Map<String, String>? query,
+    bool authenticated = true,
+  }) async {
+    try {
+      Future<http.Response> execute() async {
+        final headers = await _headers(authenticated: authenticated);
+        headers['Accept'] = '*/*';
+        return _http.get(_uri(path, query), headers: headers).timeout(const Duration(seconds: 20));
+      }
+
+      var response = await execute();
+      if (response.statusCode == 401 && authenticated && onRefreshSession != null) {
+        final refreshed = await onRefreshSession!();
+        if (refreshed != null && refreshed.isNotEmpty) {
+          response = await execute();
+        }
+      }
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        return response.bodyBytes;
+      }
+      _decodeResponse(response);
+      throw ApiException(response.statusCode, 'Failed to download file.');
+    } on TimeoutException {
+      throw const ApiException(408, 'Download timed out. Check backend connection.');
+    } on SocketException {
+      throw const ApiException(503, 'Cannot reach SmartFood AI server. Check API URL and network.');
+    }
   }
 
   Future<Map<String, String>> _headers({required bool authenticated}) async {
