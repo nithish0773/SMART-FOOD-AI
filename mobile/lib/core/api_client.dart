@@ -87,6 +87,17 @@ class ApiClient {
     }, authenticated: authenticated);
   }
 
+  Future<List<dynamic>> getList(
+    String path, {
+    Map<String, String>? query,
+    bool authenticated = true,
+  }) async {
+    final res = await getJson(path, query: query, authenticated: authenticated);
+    final data = res['data'];
+    if (data is List<dynamic>) return data;
+    return const [];
+  }
+
   Future<Map<String, dynamic>> deleteJson(
     String path, {
     Map<String, dynamic>? body,
@@ -106,7 +117,7 @@ class ApiClient {
 
   Future<Map<String, dynamic>> postMultipart(
     String path, {
-    required String fileField,
+    String fileField = 'file',
     required String filePath,
     Map<String, String>? fields,
     bool authenticated = false,

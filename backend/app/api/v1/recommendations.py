@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -43,6 +43,7 @@ from app.schemas.recommendations import (
 )
 from app.services.barcode import validate_barcode
 from app.services.food_analyzer import analyze_label_text
+from app.services.i18n import localize_recommendation
 from app.services.openfoodfacts import OpenFoodFactsError, lookup_product_by_barcode
 from app.services.product_intelligence import get_product_by_id
 
@@ -124,6 +125,7 @@ def _resolve_compare_list(
 @router.post("/evaluate", summary="Evaluate a product and return an explainable 4-verdict purchase recommendation")
 def evaluate_recommendation_endpoint(
     payload: RecommendationEvaluateRequest,
+    lang: str = Query(default="en"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     prod = _resolve_product_payload(
@@ -148,12 +150,14 @@ def evaluate_recommendation_endpoint(
         )
         alts = alt_res.get("alternatives") or []
 
-    return evaluate_purchase_recommendation(prod, profile=profile_dict, db=db, alternatives=alts)
+    result = evaluate_purchase_recommendation(prod, profile=profile_dict, db=db, alternatives=alts)
+    return localize_recommendation(result, lang)
 
 
 @router.post("/evaluate-saved-profile", summary="Evaluate a product using authenticated customer's own health or family profile and save history")
 def evaluate_with_saved_profile(
     payload: SavedProfileEvaluateRequest,
+    lang: str = Query(default="en"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -264,7 +268,7 @@ def evaluate_with_saved_profile(
     db.add(rec_row)
     db.commit()
     rec_result["scan_id"] = str(scan.id)
-    return rec_result
+    return localize_recommendation(rec_result, lang)
 
 
 @router.get("/history", summary="List authenticated customer's own personalized recommendation history")

@@ -25,6 +25,7 @@ class HealthProfileModel {
   final int? age;
   final double? weightKg;
   final double? heightCm;
+  final String? bloodGroup;
   final List<String> conditions;
   final List<String> allergies;
   final List<String> dietaryPreferences;
@@ -35,10 +36,11 @@ class HealthProfileModel {
     this.age,
     this.weightKg,
     this.heightCm,
-    required this.conditions,
-    required this.allergies,
-    required this.dietaryPreferences,
-    required this.healthGoals,
+    this.bloodGroup,
+    this.conditions = const [],
+    this.allergies = const [],
+    this.dietaryPreferences = const [],
+    this.healthGoals = const [],
     this.updatedAt,
   });
 
@@ -47,6 +49,7 @@ class HealthProfileModel {
       age: json['age'] is num ? (json['age'] as num).toInt() : null,
       weightKg: json['weight_kg'] is num ? (json['weight_kg'] as num).toDouble() : null,
       heightCm: json['height_cm'] is num ? (json['height_cm'] as num).toDouble() : null,
+      bloodGroup: json['blood_group']?.toString(),
       conditions: _strList(json['conditions']),
       allergies: _strList(json['allergies']),
       dietaryPreferences: _strList(json['dietary_preferences']),
@@ -54,6 +57,18 @@ class HealthProfileModel {
       updatedAt: json['updated_at']?.toString(),
     );
   }
+
+  Map<String, dynamic> toScreeningMap(String label) => {
+        'profile_label': label,
+        'age': age,
+        'weight_kg': weightKg,
+        'height_cm': heightCm,
+        'blood_group': bloodGroup,
+        'conditions': conditions,
+        'allergies': allergies,
+        'dietary_preferences': dietaryPreferences,
+        'health_goals': healthGoals,
+      };
 }
 
 class FamilyProfileModel {
@@ -71,10 +86,10 @@ class FamilyProfileModel {
     required this.memberName,
     required this.relationshipLabel,
     this.age,
-    required this.conditions,
-    required this.allergies,
-    required this.dietaryPreferences,
-    required this.healthGoals,
+    this.conditions = const [],
+    this.allergies = const [],
+    this.dietaryPreferences = const [],
+    this.healthGoals = const [],
   });
 
   factory FamilyProfileModel.fromJson(Map<String, dynamic> json) {
@@ -89,6 +104,15 @@ class FamilyProfileModel {
       healthGoals: _strList(json['health_goals']),
     );
   }
+
+  Map<String, dynamic> toScreeningMap() => {
+        'profile_label': '$memberName ($relationshipLabel)',
+        'age': age,
+        'conditions': conditions,
+        'allergies': allergies,
+        'dietary_preferences': dietaryPreferences,
+        'health_goals': healthGoals,
+      };
 }
 
 class ScanHistoryItem {
