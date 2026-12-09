@@ -6,9 +6,14 @@ Write-Host "========================================" -ForegroundColor Cyan
 
 # 1. Stop only SmartFood uvicorn inside WSL (preserve PostgreSQL and data)
 Write-Host "[1/2] Stopping SmartFood FastAPI backend in WSL..." -ForegroundColor Yellow
-$pids = (wsl -e bash -lc "pgrep -f 'uvicorn app.main:app' || true").Trim()
+$pids = "$(wsl -e bash -lc 'pgrep -f [u]vicorn || true')".Trim()
 if ($pids) {
-    wsl -e bash -lc "pkill -f 'uvicorn app.main:app' || true"
+    wsl -e bash -lc 'pkill -f [u]vicorn || true'
+    Start-Sleep -Seconds 1
+    $remaining = "$(wsl -e bash -lc 'pgrep -f [u]vicorn || true')".Trim()
+    if ($remaining) {
+        wsl -e bash -lc 'pkill -9 -f [u]vicorn || true'
+    }
     Write-Host "      Stopped SmartFood backend (PIDs: $pids)." -ForegroundColor Green
 } else {
     Write-Host "      SmartFood backend is not running." -ForegroundColor Gray

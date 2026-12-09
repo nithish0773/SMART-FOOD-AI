@@ -9,24 +9,14 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
 from app.core.config import get_settings
+from app.core.image_validation import validate_uploaded_image
 from app.db.models import Complaint, ComplaintStatus, Product, Scan, User
 from app.db.session import get_db
 from app.schemas.complaints import ComplaintCreateRequest, ComplaintListOut, ComplaintOut
 
 router = APIRouter(prefix="/complaints", tags=["complaints"])
 
-_ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
 _UPLOAD_ROOT = Path(__file__).resolve().parents[3] / "uploads" / "complaints"
-
-
-def _detect_image_extension(data: bytes) -> str | None:
-    if data.startswith(b"\xff\xd8\xff"):
-        return ".jpg"
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return ".png"
-    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return ".webp"
-    return None
 
 
 def _to_complaint_out(complaint: Complaint) -> ComplaintOut:
@@ -182,29 +172,14 @@ async def upload_complaint_evidence(
 ) -> ComplaintOut:
     complaint = _get_owned_complaint(db, complaint_id, current_user.id)
     settings = get_settings()
-
-    if file.content_type and file.content_type.lower() not in _ALLOWED_IMAGE_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported file content type '{file.content_type}'. Allowed: JPEG, PNG, WEBP.",
-        )
-
     raw_bytes = await file.read()
-    max_bytes = settings.max_upload_size_mb * 1024 * 1024
-    if not raw_bytes:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded evidence file is empty.")
-    if len(raw_bytes) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"Evidence image exceeds max allowed size of {settings.max_upload_size_mb} MB.",
-        )
-
-    ext = _detect_image_extension(raw_bytes)
-    if ext is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid image file signature. Only genuine JPEG, PNG, and WEBP images are accepted.",
-        )
+    _, ext = validate_uploaded_image(
+        raw_bytes,
+        file.content_type,
+        max_upload_size_mb=settings.max_upload_size_mb,
+        empty_detail="Uploaded evidence file is empty.",
+        too_large_detail=f"Evidence image exceeds max allowed size of {settings.max_upload_size_mb} MB.",
+    )
 
     target_dir = _UPLOAD_ROOT / str(complaint.id)
     target_dir.mkdir(parents=True, exist_ok=True)

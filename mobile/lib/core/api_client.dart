@@ -2,11 +2,24 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
 import 'config.dart';
+
+class PreparedUploadPayload {
+  final Uint8List bytes;
+  final MediaType mediaType;
+  final String filename;
+
+  const PreparedUploadPayload({
+    required this.bytes,
+    required this.mediaType,
+    required this.filename,
+  });
+}
 
 class ApiException implements Exception {
   final int statusCode;
@@ -122,7 +135,10 @@ class ApiClient {
     Map<String, String>? fields,
     bool authenticated = false,
   }) async {
-    final mediaType = await _detectImageMediaType(filePath);
+    final payload = await prepareUploadPayload(
+      filePath,
+      allowPdf: path.contains('/lab-report'),
+    );
     return _sendWithRetry(() async {
       final request = http.MultipartRequest('POST', _uri(path));
       final headers = await _headers(authenticated: authenticated);
@@ -132,10 +148,11 @@ class ApiClient {
         request.fields.addAll(fields);
       }
       request.files.add(
-        await http.MultipartFile.fromPath(
+        http.MultipartFile.fromBytes(
           fileField,
-          filePath,
-          contentType: mediaType,
+          payload.bytes,
+          filename: payload.filename,
+          contentType: payload.mediaType,
         ),
       );
       final streamed = await _http.send(request).timeout(const Duration(seconds: 30));
@@ -143,55 +160,114 @@ class ApiClient {
     }, authenticated: authenticated);
   }
 
-  Future<MediaType> _detectImageMediaType(String filePath) async {
+  static ({MediaType mediaType, String extension})? detectImageFormatFromBytes(Uint8List bytes) {
+    if (bytes.length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF) {
+      return (mediaType: MediaType('image', 'jpeg'), extension: '.jpg');
+    }
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47 &&
+        bytes[4] == 0x0D &&
+        bytes[5] == 0x0A &&
+        bytes[6] == 0x1A &&
+        bytes[7] == 0x0A) {
+      return (mediaType: MediaType('image', 'png'), extension: '.png');
+    }
+    if (bytes.length >= 12 &&
+        bytes[0] == 0x52 &&
+        bytes[1] == 0x49 &&
+        bytes[2] == 0x46 &&
+        bytes[3] == 0x46 &&
+        bytes[8] == 0x57 &&
+        bytes[9] == 0x45 &&
+        bytes[10] == 0x42 &&
+        bytes[11] == 0x50) {
+      return (mediaType: MediaType('image', 'webp'), extension: '.webp');
+    }
+    return null;
+  }
+
+  static bool isPdfBytes(Uint8List bytes) {
+    return bytes.length >= 5 &&
+        bytes[0] == 0x25 && // %
+        bytes[1] == 0x50 && // P
+        bytes[2] == 0x44 && // D
+        bytes[3] == 0x46 && // F
+        bytes[4] == 0x2D; // -
+  }
+
+  static String _sanitizedFilename(String filePath, String extension) {
+    final sepIndex = filePath.lastIndexOf(RegExp(r'[/\\]'));
+    final rawName = sepIndex >= 0 ? filePath.substring(sepIndex + 1) : filePath;
+    final dotIndex = rawName.lastIndexOf('.');
+    final stem = (dotIndex > 0 ? rawName.substring(0, dotIndex) : rawName).replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '_');
+    final safeStem = stem.isEmpty ? 'upload' : stem;
+    return '$safeStem$extension';
+  }
+
+  Future<PreparedUploadPayload> prepareUploadPayload(
+    String filePath, {
+    bool allowPdf = false,
+  }) async {
     final file = File(filePath);
     if (!await file.exists()) {
       throw const ApiException(400, 'Selected image file could not be found.');
     }
-    final header = <int>[];
-    await for (final chunk in file.openRead(0, 12)) {
-      header.addAll(chunk);
-      if (header.length >= 12) break;
+    final rawBytes = await file.readAsBytes();
+    if (rawBytes.isEmpty) {
+      throw const ApiException(400, 'Selected image file is empty.');
     }
 
-    if (header.length >= 3 && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF) {
-      return MediaType('image', 'jpeg');
-    }
-    if (header.length >= 8 &&
-        header[0] == 0x89 &&
-        header[1] == 0x50 &&
-        header[2] == 0x4E &&
-        header[3] == 0x47 &&
-        header[4] == 0x0D &&
-        header[5] == 0x0A &&
-        header[6] == 0x1A &&
-        header[7] == 0x0A) {
-      return MediaType('image', 'png');
-    }
-    if (header.length >= 12 &&
-        header[0] == 0x52 &&
-        header[1] == 0x49 &&
-        header[2] == 0x46 &&
-        header[3] == 0x46 &&
-        header[8] == 0x57 &&
-        header[9] == 0x45 &&
-        header[10] == 0x42 &&
-        header[11] == 0x50) {
-      return MediaType('image', 'webp');
+    final detected = detectImageFormatFromBytes(rawBytes);
+    if (detected != null) {
+      return PreparedUploadPayload(
+        bytes: rawBytes,
+        mediaType: detected.mediaType,
+        filename: _sanitizedFilename(filePath, detected.extension),
+      );
     }
 
-    final lower = filePath.toLowerCase();
-    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) {
-      return MediaType('image', 'jpeg');
-    }
-    if (lower.endsWith('.png')) {
-      return MediaType('image', 'png');
-    }
-    if (lower.endsWith('.webp')) {
-      return MediaType('image', 'webp');
+    if (allowPdf && isPdfBytes(rawBytes)) {
+      return PreparedUploadPayload(
+        bytes: rawBytes,
+        mediaType: MediaType('application', 'pdf'),
+        filename: _sanitizedFilename(filePath, '.pdf'),
+      );
     }
 
-    throw const ApiException(400, 'Unsupported image format. Only JPEG, PNG, and WEBP images are allowed.');
+    final convertedPng = await _transcodeImageToPng(rawBytes);
+    return PreparedUploadPayload(
+      bytes: convertedPng,
+      mediaType: MediaType('image', 'png'),
+      filename: _sanitizedFilename(filePath, '.png'),
+    );
+  }
+
+  Future<Uint8List> _transcodeImageToPng(Uint8List rawBytes) async {
+    ui.Codec? codec;
+    ui.Image? image;
+    try {
+      codec = await ui.instantiateImageCodec(rawBytes);
+      final frame = await codec.getNextFrame();
+      image = frame.image;
+      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
+      if (byteData == null) {
+        throw const ApiException(400, 'Could not convert selected image to PNG.');
+      }
+      return byteData.buffer.asUint8List();
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        400,
+        'Unsupported or corrupted image file. Please choose a valid JPEG, PNG, WEBP, or HEIC photo.',
+      );
+    } finally {
+      image?.dispose();
+      codec?.dispose();
+    }
   }
 
   Future<Uint8List> getBytes(

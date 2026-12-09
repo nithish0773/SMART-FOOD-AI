@@ -8,14 +8,13 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.deps import get_current_user
 from app.core.config import get_settings
+from app.core.image_validation import validate_uploaded_image
 from app.db.models import User
 from app.db.session import get_db
 from app.ocr.engine import run_hybrid_ocr
 from app.ocr.label_metadata import extract_label_metadata
 
 router = APIRouter(prefix="/wellness", tags=["wellness-information"])
-
-_ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/jpg", "image/png", "image/webp"}
 
 _LAB_MARKERS: list[tuple[str, str, list[str]]] = [
     ("Hemoglobin", "g/dL", [r"h(?:ae)?moglobin", r"\bhb\b"]),
@@ -31,28 +30,13 @@ _LAB_MARKERS: list[tuple[str, str, list[str]]] = [
 
 def _validate_image_upload(raw_bytes: bytes, content_type: str | None) -> None:
     settings = get_settings()
-    if content_type and content_type.lower() not in _ALLOWED_IMAGE_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported file content type '{content_type}'. Allowed: JPEG, PNG, WEBP.",
-        )
-    if not raw_bytes:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded file is empty.")
-    if len(raw_bytes) > settings.max_upload_size_mb * 1024 * 1024:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File exceeds max allowed size of {settings.max_upload_size_mb} MB.",
-        )
-    is_valid_sig = (
-        raw_bytes.startswith(b"\xff\xd8\xff")
-        or raw_bytes.startswith(b"\x89PNG\r\n\x1a\n")
-        or (len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP")
+    validate_uploaded_image(
+        raw_bytes,
+        content_type,
+        max_upload_size_mb=settings.max_upload_size_mb,
+        empty_detail="Uploaded file is empty.",
+        too_large_detail=f"File exceeds max allowed size of {settings.max_upload_size_mb} MB.",
     )
-    if not is_valid_sig:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid image signature. Only genuine JPEG, PNG, and WEBP images are accepted.",
-        )
 
 
 def _extract_medicine_fields(raw_text: str) -> dict[str, Any]:
