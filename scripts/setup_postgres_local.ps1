@@ -2,9 +2,14 @@
 Write-Host "SmartFood AI - PostgreSQL 19 Local Setup Helper" -ForegroundColor Cyan
 Write-Host "This script creates the local .env file and verifies PostgreSQL connectivity without storing passwords in Git."
 
-$psql = "C:\Program Files\PostgreSQL\19\bin\psql.exe"
-if (-not (Test-Path $psql)) {
-    Write-Error "psql.exe not found at $psql"
+$psqlCmd = Get-Command psql -ErrorAction SilentlyContinue
+$psql = if ($psqlCmd) { $psqlCmd.Source } else {
+    Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending |
+        Select-Object -First 1 -ExpandProperty FullName
+}
+if (-not $psql -or -not (Test-Path $psql)) {
+    Write-Error "psql.exe not found in PATH or under C:\Program Files\PostgreSQL"
     exit 1
 }
 

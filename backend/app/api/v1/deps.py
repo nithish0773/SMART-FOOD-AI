@@ -47,6 +47,24 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(_bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Return authenticated User if a valid Bearer token is provided, else None."""
+    if credentials is None or not credentials.credentials:
+        return None
+    try:
+        payload = decode_access_token(credentials.credentials)
+        user_id = uuid.UUID(str(payload["sub"]))
+    except (jwt.PyJWTError, KeyError, ValueError):
+        return None
+    user = db.scalar(select(User).where(User.id == user_id))
+    if user is None or not user.is_active or user.is_suspended or user.deleted_at is not None:
+        return None
+    return user
+
+
 def require_admin_user(current_user: User = Depends(get_current_user)) -> User:
     """Restrict access strictly to authorized administrator roles."""
     if current_user.role not in (UserRole.ADMIN, UserRole.SUPER_ADMIN, UserRole.MODERATOR):

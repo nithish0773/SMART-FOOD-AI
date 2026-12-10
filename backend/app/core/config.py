@@ -51,6 +51,11 @@ class Settings(BaseSettings):
     ml_models_dir: str = "./ml_artifacts"
     apk_storage_dir: str = "./apk_releases"
 
+    # Minimum probability confidence required before presenting an ML prediction as reliable.
+    # Predictions below this threshold abstain with status="low_confidence".
+    nova_min_confidence: float = 0.50
+    nutrition_grade_min_confidence: float = 0.45
+
     @property
     def cors_origins(self) -> List[str]:
         return [origin.strip() for origin in self.cors_origins_raw.split(",") if origin.strip()]

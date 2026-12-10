@@ -4,7 +4,6 @@ import 'core/app_state.dart';
 import 'core/theme.dart';
 import 'screens/auth_screens.dart';
 import 'screens/main_shell.dart';
-import 'screens/onboarding_screen.dart';
 import 'screens/splash_screen.dart';
 
 void main() {
@@ -29,12 +28,10 @@ class _SmartFoodAppState extends State<SmartFoodApp> {
         Widget home;
         if (!widget.appState.initialized) {
           home = SplashScreen(appState: widget.appState);
-        } else if (!widget.appState.hasSeenOnboarding) {
-          home = OnboardingScreen(appState: widget.appState);
-        } else if (!widget.appState.isAuthenticated) {
-          home = LoginScreen(appState: widget.appState);
-        } else {
+        } else if (widget.appState.isAuthenticated) {
           home = MainShell(appState: widget.appState);
+        } else {
+          home = LoginScreen(appState: widget.appState);
         }
 
         return MaterialApp(
